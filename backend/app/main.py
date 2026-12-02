@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 
 from .config import FRONTEND_DIR, MAX_UPLOAD_BYTES, SAMPLE_IMAGE_PATH, UPLOAD_DIR
 from .database import Base, SessionLocal, engine, get_db
-from .models import Screenshot, Task
+from .models import Screenshot, Task, User
+from .auth import current_user, check_browser_request, router as auth_router
+from .migration import migrate_ownership
 from .frontend import SPAStaticFiles
 from .processing import process_screenshot
 from .schemas import ScreenshotOut, TaskOut, TaskUpdate
@@ -22,6 +24,7 @@ from .schemas import ScreenshotOut, TaskOut, TaskUpdate
 @asynccontextmanager
 async def lifespan(app):
     Base.metadata.create_all(engine)
+    migrate_ownership(engine)
     # BackgroundTasks is in-process; make interrupted work visible after restart.
     with SessionLocal() as session:
         session.execute(update(Screenshot).where(Screenshot.status == "pending").values(
@@ -31,12 +34,25 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="Screenshot Action Inbox", lifespan=lifespan)
+app = FastAPI(title="Screenshot Action Inbox", lifespan=lifespan,
+              dependencies=[Depends(check_browser_request)])
+app.include_router(auth_router)
+
+
+@app.middleware("http")
+async def private_api_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-Inbox-Request"],
+    allow_credentials=True,
 )
 
 
@@ -55,7 +71,8 @@ def sample_screenshot():
 
 @app.post("/api/screenshots", response_model=ScreenshotOut, status_code=202)
 async def upload_screenshot(background_tasks: BackgroundTasks,
-                            file: UploadFile = File(...), db: Session = Depends(get_db)):
+                            file: UploadFile = File(...), db: Session = Depends(get_db),
+                            user: User = Depends(current_user)):
     try:
         if file.content_type not in {"image/png", "image/jpeg"}:
             raise HTTPException(415, "Upload a PNG or JPEG image.")
@@ -81,7 +98,7 @@ async def upload_screenshot(background_tasks: BackgroundTasks,
         path = UPLOAD_DIR / storage_name
         path.write_bytes(content)
         screenshot = Screenshot(
-            id=screenshot_id, filename=Path(file.filename or "screenshot").name[:255],
+            id=screenshot_id, owner_id=user.id, filename=Path(file.filename or "screenshot").name[:255],
             storage_name=storage_name, media_type="image/png" if suffix == ".png" else "image/jpeg",
             status="pending",
         )
@@ -99,27 +116,27 @@ async def upload_screenshot(background_tasks: BackgroundTasks,
         await file.close()
 
 
-def find_screenshot(screenshot_id: str, db: Session):
+def find_screenshot(screenshot_id: str, db: Session, user: User):
     screenshot = db.get(Screenshot, screenshot_id)
-    if screenshot is None:
+    if screenshot is None or screenshot.owner_id != user.id:
         raise HTTPException(404, "Screenshot not found.")
     return screenshot
 
 
 @app.get("/api/screenshots", response_model=list[ScreenshotOut])
-def list_screenshots(db: Session = Depends(get_db)):
-    return db.scalars(select(Screenshot).order_by(Screenshot.created_at.desc())).all()
+def list_screenshots(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return db.scalars(select(Screenshot).where(Screenshot.owner_id == user.id).order_by(Screenshot.created_at.desc())).all()
 
 
 @app.get("/api/screenshots/{screenshot_id}", response_model=ScreenshotOut)
-def screenshot_status(screenshot_id: str, db: Session = Depends(get_db)):
-    return find_screenshot(screenshot_id, db)
+def screenshot_status(screenshot_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return find_screenshot(screenshot_id, db, user)
 
 
 @app.post("/api/screenshots/{screenshot_id}/retry", response_model=ScreenshotOut, status_code=202)
 def retry_screenshot(screenshot_id: str, background_tasks: BackgroundTasks,
-                     db: Session = Depends(get_db)):
-    screenshot = find_screenshot(screenshot_id, db)
+                     db: Session = Depends(get_db), user: User = Depends(current_user)):
+    screenshot = find_screenshot(screenshot_id, db, user)
     if not (UPLOAD_DIR / screenshot.storage_name).is_file():
         raise HTTPException(404, "Source image is missing. Upload the screenshot again.")
     result = db.execute(update(Screenshot).where(
@@ -135,8 +152,8 @@ def retry_screenshot(screenshot_id: str, background_tasks: BackgroundTasks,
 
 
 @app.get("/api/screenshots/{screenshot_id}/image")
-def screenshot_image(screenshot_id: str, db: Session = Depends(get_db)):
-    screenshot = find_screenshot(screenshot_id, db)
+def screenshot_image(screenshot_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    screenshot = find_screenshot(screenshot_id, db, user)
     path = UPLOAD_DIR / screenshot.storage_name
     if not path.is_file():
         raise HTTPException(404, "Source image is missing.")
@@ -145,13 +162,13 @@ def screenshot_image(screenshot_id: str, db: Session = Depends(get_db)):
 
 
 @app.get("/api/tasks", response_model=list[TaskOut])
-def list_tasks(db: Session = Depends(get_db)):
-    return db.scalars(select(Task).order_by(Task.created_at.desc(), Task.id.desc())).all()
+def list_tasks(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return db.scalars(select(Task).join(Screenshot).where(Screenshot.owner_id == user.id).order_by(Task.created_at.desc(), Task.id.desc())).all()
 
 
 @app.patch("/api/tasks/{task_id}", response_model=TaskOut)
-def update_task(task_id: int, changes: TaskUpdate, db: Session = Depends(get_db)):
-    task = db.get(Task, task_id)
+def update_task(task_id: int, changes: TaskUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    task = db.scalar(select(Task).join(Screenshot).where(Task.id == task_id, Screenshot.owner_id == user.id))
     if task is None:
         raise HTTPException(404, "Task not found.")
     values = changes.model_dump(exclude_unset=True)
@@ -165,8 +182,8 @@ def update_task(task_id: int, changes: TaskUpdate, db: Session = Depends(get_db)
 
 
 @app.delete("/api/tasks/{task_id}", status_code=204)
-def delete_task(task_id: int, db: Session = Depends(get_db)):
-    task = db.get(Task, task_id)
+def delete_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    task = db.scalar(select(Task).join(Screenshot).where(Task.id == task_id, Screenshot.owner_id == user.id))
     if task is None:
         raise HTTPException(404, "Task not found.")
     db.delete(task)

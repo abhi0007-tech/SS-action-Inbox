@@ -13,7 +13,7 @@ Repository: <https://github.com/abhi0007-tech/SS-action-Inbox>. [Open the Render
 3. Choose **New → Blueprint** and select that repository. The root `render.yaml` selects **one free Docker web service** with `/api/health` as its health check; it does not create paid disks or databases.
 4. When prompted for `GROQ_API_KEY`, enter the key directly in Render's environment settings. Never put it in GitHub or a frontend variable. `GROQ_MODEL` defaults to `openai/gpt-oss-120b`.
 5. Deploy and wait until Render reports **Live**. Open the exact `https://...onrender.com` URL supplied by Render.
-6. Click **Try sample screenshot**, wait for the two requested actions to appear, complete or edit one task, then open **View screenshot**. Try a normal PNG/JPEG upload as well.
+6. Create an account or sign in. Click **Try sample screenshot**, wait for the two requested actions to appear, complete or edit one task, then open **View screenshot**. Try a normal PNG/JPEG upload as well.
 
 If using **New → Web Service** instead of a Blueprint, choose the GitHub repository, **Docker** runtime, root Dockerfile path `./Dockerfile`, root build context `.`, **Free** instance, and health check `/api/health`. Add the Groq key under Environment. The start command is already in the Dockerfile and honors Render's `PORT` environment variable.
 
@@ -23,7 +23,7 @@ If using **New → Web Service** instead of a Blueprint, choose the GitHub repos
 - Local filesystem changes are ephemeral. SQLite tasks and uploaded screenshots can disappear on spin-down, restart, or redeploy. This deployment intentionally treats them as temporary demo data.
 - The bundled sample image and app code are in the image and remain available after a fresh start. Clicking the sample button creates new tasks again through the real pipeline.
 - A free web service cannot attach a persistent disk. Keep the SQLite design for this portfolio demo; use paid persistent storage or a separate durable database/object store if long-term user data is needed.
-- The inbox is shared and has no accounts. Use sample or non-sensitive images. Groq has its own availability and rate limits.
+- Each account has a private inbox, protected by server-side ownership checks. Accounts and sessions are also stored in temporary SQLite and disappear on filesystem resets. There is no password reset or email verification in this MVP. Groq has its own availability and rate limits.
 - OCR jobs are serialized and OpenMP is limited to one thread to reduce memory pressure. Render still provides a small CPU/RAM allowance, so processing can take longer than on a laptop.
 
 Official references: [Docker deployment](https://render.com/docs/docker), [free service limits](https://render.com/docs/free), [Blueprint environment secrets](https://render.com/docs/blueprint-spec#prompting-for-secret-values).
@@ -51,9 +51,11 @@ Verified on December 1, 2026: the combined image served React and the API under 
 
 ## Record the application demo
 
+Authentication verification on December 2, 2026: 22 backend tests passed (five optional live prompt tests skipped), React built successfully, and an authenticated upload through the combined local server passed using real Tesseract and Groq. The synthetic sample produced two tasks; source image access, edit, complete, delete, and logout passed. Two-user isolation, expired/revoked sessions, CSRF protection, and legacy schema migration are covered by the automated tests.
+
 Record a real 30–60 second session after the app is serving:
 
-1. Show the inbox and choose **Try sample screenshot**.
+1. Sign in, show the inbox, and choose **Try sample screenshot**.
 2. Show the processing status changing to ready and the two extracted tasks appearing.
 3. Edit a task title and mark a task complete.
 4. Open **View screenshot** to show the actual input image.

@@ -2,6 +2,18 @@
 
 A React + FastAPI app that turns PNG/JPEG screenshots into editable tasks. SQLite stores metadata and tasks; images are saved beside the database. OCR runs through Tesseract/pytesseract. Only extracted text (up to 30,000 characters) goes to Groq, never image bytes.
 
+## Accounts and private inboxes
+
+Create an account with a username (3-40 letters, numbers, dots, underscores, or hyphens) and a password of at least 12 characters. Sign-in and sign-out are available in the interface. Each account sees only its own screenshots and tasks. Status, retry, image, edit, and delete endpoints enforce ownership on the server.
+
+Passwords use Argon2id hashes. Random seven-day sessions are stored as token hashes in SQLite and sent through HttpOnly, SameSite cookies. HTTPS deployments use Secure cookies (`COOKIE_SECURE=true`; enabled automatically on Render). API writes require `X-Inbox-Request: 1` for CSRF protection; the frontend supplies it. Authentication endpoints allow 20 attempts per client IP per five minutes in this single-process MVP.
+
+Existing SQLite databases are upgraded automatically on startup. Existing unowned screenshots/tasks are preserved but hidden from all accounts; they are never assigned to the first person who registers. There is currently no email verification or password-reset flow.
+
+After updating an existing local checkout, install the new password-hashing dependency with `backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt`, then restart the backend. For containers, rebuild the image. On Render, deploy the latest GitHub commit.
+
+**Render Free still uses temporary SQLite storage:** accounts, sessions, tasks, and uploaded images are lost when the filesystem is reset. Durable accounts require persistent storage. Authentication provides isolation while the data exists; it does not change storage durability.
+
 ## Render portfolio deployment
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/abhi0007-tech/SS-action-Inbox)
@@ -20,7 +32,7 @@ Open <http://127.0.0.1:10000>. The existing two-terminal, Compose, and Kubernete
 
 ## Docker setup
 
-For a public link that still uses this Kubernetes/Docker stack, see [the separate shared demo](deploy/public-demo/README.md). The temporary tunnel depends on this computer staying online; it does not expose the personal inbox.
+For a public link that still uses this Kubernetes/Docker stack, see [the separate demo](deploy/public-demo/README.md). The temporary tunnel depends on this computer staying online; it does not expose the personal inbox.
 
 The app is also deployed to local Kubernetes. See [the Kubernetes guide](deploy/kubernetes/README.md) for access, persistent storage, secrets, and update commands.
 
@@ -150,4 +162,4 @@ Remove-Item Env:RUN_LIVE_GROQ_TESTS
 
 ## Local MVP boundaries
 
-Run one backend process. `BackgroundTasks` is in-process work, not a durable queue: backend restarts mark leftover pending captures failed, and those captures can be retried. There is no authentication or automated retention; keep the servers bound to loopback. Deleting a task preserves its source screenshot. Groq extraction depends on OCR quality and may return zero tasks. The frontend build is available for verification; the documented two-terminal setup uses Vite's development proxy. When the backend is launched by an agent in a restricted sandbox, allow outbound network access for Groq; otherwise start the documented backend command from your own PowerShell terminal.
+Run one backend process. `BackgroundTasks` is in-process work, not a durable queue: backend restarts mark leftover pending captures failed, and those captures can be retried. Authentication and ownership checks protect user data. Automated retention is not implemented; use HTTPS for public access and persistent storage for durable accounts. Deleting a task preserves its source screenshot. Groq extraction depends on OCR quality and may return zero tasks. The frontend build is available for verification; the documented two-terminal setup uses Vite's development proxy. When the backend is launched by an agent in a restricted sandbox, allow outbound network access for Groq; otherwise start the documented backend command from your own PowerShell terminal.

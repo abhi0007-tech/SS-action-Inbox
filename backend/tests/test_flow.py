@@ -7,7 +7,7 @@ from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app import main, processing
+from app import auth, main, processing
 from app.database import get_db
 from app.schemas import Extraction
 
@@ -19,7 +19,7 @@ def png_bytes():
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def raw_client(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
                            connect_args={"check_same_thread": False})
     sessions = sessionmaker(engine, expire_on_commit=False)
@@ -28,16 +28,26 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(processing, "SessionLocal", sessions)
     monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path)
     monkeypatch.setattr(processing, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    auth.attempts.clear()
 
     def database():
         with sessions() as session:
             yield session
 
     main.app.dependency_overrides[get_db] = database
-    with TestClient(main.app) as test_client:
+    with TestClient(main.app, headers={"X-Inbox-Request": "1"}) as test_client:
         yield test_client
     main.app.dependency_overrides.clear()
     engine.dispose()
+
+
+@pytest.fixture
+def client(raw_client):
+    assert raw_client.post("/api/auth/register", json={
+        "username": "test-user", "password": "a-long-test-password"
+    }).status_code == 201
+    return raw_client
 
 
 def upload(client):
@@ -129,6 +139,7 @@ def test_jpeg_upload_and_restart_persistence(client, monkeypatch):
     screenshot_id = response.json()["id"]
     # A fresh application lifespan uses the same SQLite file.
     with TestClient(main.app) as restarted:
+        restarted.cookies.update(client.cookies)
         assert restarted.get(f"/api/screenshots/{screenshot_id}").json()["status"] == "completed"
         assert restarted.get(f"/api/screenshots/{screenshot_id}/image").headers["content-type"] == "image/jpeg"
 
@@ -171,6 +182,7 @@ def test_interrupted_pending_capture_is_failed_on_restart(client, monkeypatch):
     screenshot_id = upload(client).json()["id"]
     assert client.get(f"/api/screenshots/{screenshot_id}").json()["status"] == "pending"
     with TestClient(main.app) as restarted:
+        restarted.cookies.update(client.cookies)
         status = restarted.get(f"/api/screenshots/{screenshot_id}").json()
         assert status["status"] == "failed"
         assert "restart" in status["error"]

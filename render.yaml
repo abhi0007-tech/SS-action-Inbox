@@ -7,6 +7,8 @@ services:
     dockerContext: .
     healthCheckPath: /api/health
     envVars:
+      - key: COOKIE_SECURE
+        value: "true"
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL

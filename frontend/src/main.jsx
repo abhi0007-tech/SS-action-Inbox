@@ -3,8 +3,14 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 
 async function api(path, options) {
-  const response = await fetch(`/api${path}`, options);
+  const response = await fetch(`/api${path}`, {
+    ...options, credentials: 'same-origin',
+    headers: { ...options?.headers, 'X-Inbox-Request': '1' },
+  });
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event('session-expired'));
+    }
     const body = await response.json().catch(() => ({}));
     throw new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${response.status}).`);
   }
@@ -56,7 +62,7 @@ function TaskCard({ task, onUpdate, onDelete, onView }) {
   </article>;
 }
 
-function App() {
+function Inbox({ user, onLogout }) {
   const [tasks, setTasks] = useState([]);
   const [screenshots, setScreenshots] = useState([]);
   const [filter, setFilter] = useState('open');
@@ -162,7 +168,8 @@ function App() {
 
   return <>
     <header className="app-header"><a className="brand" href="/">
-      <span className="brand-mark" aria-hidden="true">▣</span> Action Inbox</a></header>
+      <span className="brand-mark" aria-hidden="true">▣</span> Action Inbox</a>
+      <div className="account-actions"><span>{user.username}</span><button onClick={onLogout}>Sign out</button></div></header>
     <main>
       <section className="intro">
         <h1>Your screenshots,<br /><span>ready for action.</span></h1>
@@ -221,6 +228,65 @@ function App() {
         <img src={`/api/screenshots/${imageId}/image`} alt="Original screenshot used to extract this task" onError={() => setImageError(true)} />)}
     </dialog>
   </>;
+}
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(true);
+  const [registering, setRegistering] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let disposed = false;
+    api('/auth/me').then(value => { if (!disposed) setUser(value); })
+      .catch(e => { if (!disposed && e.message !== 'Please sign in to continue.') setError(e.message); })
+      .finally(() => { if (!disposed) setChecking(false); });
+    const expired = () => { setUser(null); setPassword(''); setError('Your session has expired. Please sign in again.'); };
+    window.addEventListener('session-expired', expired);
+    return () => { disposed = true; window.removeEventListener('session-expired', expired); };
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const value = await api(registering ? '/auth/register' : '/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      setPassword(''); setUser(value);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function logout() {
+    try { await api('/auth/logout', { method: 'POST' }); setUser(null); setPassword(''); setError(''); }
+    catch (e) { setError(e.message); }
+  }
+
+  if (checking) return <main><p role="status">Loading your account…</p></main>;
+  if (user) return <>{error && <p className="error banner" role="alert">{error}</p>}
+    <Inbox key={user.id} user={user} onLogout={logout} /></>;
+  return <main className="auth-page"><section className="auth-card">
+    <a className="brand" href="/">Action Inbox</a>
+    <h1>{registering ? 'Create your account' : 'Welcome back'}</h1>
+    <p>Keep your screenshots and tasks in your own inbox.</p>
+    <form onSubmit={submit}>
+      <label>Username<input autoFocus value={username} onChange={e => setUsername(e.target.value)}
+        autoComplete="username" required minLength={3} maxLength={40} pattern="[a-zA-Z0-9_.\-]+"
+        title="Use 3–40 letters, numbers, dots, underscores, or hyphens." /></label>
+      <label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)}
+        autoComplete={registering ? 'new-password' : 'current-password'} required minLength={12} maxLength={128} /></label>
+      {registering && <p className="muted">Use at least 12 characters for your password.</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <button className="primary" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}</button>
+    </form>
+    <button className="text-button auth-switch" disabled={busy} onClick={() => {
+      setRegistering(!registering); setPassword(''); setError('');
+    }}>{registering ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
+  </section></main>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
