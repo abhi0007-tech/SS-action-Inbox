@@ -1,5 +1,7 @@
 # Local Kubernetes deployment
 
+These manifests describe the older versioned SQLite images. Before deploying the current PostgreSQL backend, configure a reachable PostgreSQL server and inject its `DATABASE_URL` through a Kubernetes Secret; `/app/data` now holds images only. The local-development localhost database URL is not reachable from a Pod. Existing SQLite backup/restore steps below apply only to the older images.
+
 The app uses the `docker-desktop` context and `screenshot-inbox` namespace. Both images are pulled from Docker Hub:
 
 - `abhiizuku/screenshot-action-inbox-backend:backend-v0.1.0`

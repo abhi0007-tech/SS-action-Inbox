@@ -1,165 +1,116 @@
 # Screenshot Action Inbox
 
-A React + FastAPI app that turns PNG/JPEG screenshots into editable tasks. SQLite stores metadata and tasks; images are saved beside the database. OCR runs through Tesseract/pytesseract. Only extracted text (up to 30,000 characters) goes to Groq, never image bytes.
+React + FastAPI application that turns PNG/JPEG screenshots into editable tasks. PostgreSQL stores accounts, sessions, screenshot metadata, and tasks through SQLAlchemy/psycopg. Uploaded images remain local files in `backend/data/uploads`. Tesseract/pytesseract performs OCR; only extracted text (up to 30,000 characters) goes to Groq.
 
 ## Accounts and private inboxes
 
-Create an account with a username (3-40 letters, numbers, dots, underscores, or hyphens) and a password of at least 12 characters. Sign-in and sign-out are available in the interface. Each account sees only its own screenshots and tasks. Status, retry, image, edit, and delete endpoints enforce ownership on the server.
+Create an account with a username (3-40 letters, numbers, dots, underscores, or hyphens) and a password of at least 12 characters. Each account sees only its own screenshots and tasks. The backend checks ownership for lists, status, retry, images, edits, and deletion.
 
-Passwords use Argon2id hashes. Random seven-day sessions are stored as token hashes in SQLite and sent through HttpOnly, SameSite cookies. HTTPS deployments use Secure cookies (`COOKIE_SECURE=true`; enabled automatically on Render). API writes require `X-Inbox-Request: 1` for CSRF protection; the frontend supplies it. Authentication endpoints allow 20 attempts per client IP per five minutes in this single-process MVP.
+Passwords use Argon2id. Seven-day sessions use random HttpOnly, SameSite cookies; only token hashes are stored in the database. HTTPS hosting must use Secure cookies (`COOKIE_SECURE=true`, automatic on Render). API writes require `X-Inbox-Request: 1`; the frontend supplies it. Authentication is limited to 20 attempts per client IP per five minutes in this single-process MVP. Email verification and password reset are not implemented.
 
-Existing SQLite databases are upgraded automatically on startup. Existing unowned screenshots/tasks are preserved but hidden from all accounts; they are never assigned to the first person who registers. There is currently no email verification or password-reset flow.
+Logging out revokes the session without deleting tasks. Accounts and tasks survive application restarts when PostgreSQL storage is retained. Image durability is separate: cloud hosting still needs persistent image storage.
 
-After updating an existing local checkout, install the new password-hashing dependency with `backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt`, then restart the backend. For containers, rebuild the image. On Render, deploy the latest GitHub commit.
+## Windows PowerShell: local development
 
-**Render Free still uses temporary SQLite storage:** accounts, sessions, tasks, and uploaded images are lost when the filesystem is reset. Durable accounts require persistent storage. Authentication provides isolation while the data exists; it does not change storage durability.
+Prerequisites: Python 3.11+, Node.js 20.19+ or 22+, Docker Desktop with Linux containers, and Tesseract with English language data. Docker runs only PostgreSQL in this setup; React and FastAPI run in two terminals.
 
-## Render portfolio deployment
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/abhi0007-tech/SS-action-Inbox)
-
-The root `Dockerfile` builds React and packages it with FastAPI, Tesseract, and a bundled synthetic screenshot. FastAPI serves the interface and API from one URL. **Try sample screenshot** runs the real upload → OCR → extraction → task flow without requiring a personal image.
-
-Use [the Render deployment guide](deploy/render/README.md) and root `render.yaml` to deploy one **Free** Docker web service from GitHub. Once hosted there, the laptop can be off. Render's free service sleeps after 15 idle minutes and loses local SQLite/uploads on spin-down or restart; the bundled sample remains available. No permanent storage or always-on uptime is promised for this free demo. A live URL will be added after deployment succeeds.
-
-Local preview of the same single-container build:
-
-```powershell
-docker compose -f compose.render.yaml up -d --build
-```
-
-Open <http://127.0.0.1:10000>. The existing two-terminal, Compose, and Kubernetes setups below remain available.
-
-## Docker setup
-
-For a public link that still uses this Kubernetes/Docker stack, see [the separate demo](deploy/public-demo/README.md). The temporary tunnel depends on this computer staying online; it does not expose the personal inbox.
-
-The app is also deployed to local Kubernetes. See [the Kubernetes guide](deploy/kubernetes/README.md) for access, persistent storage, secrets, and update commands.
-
-Install Docker Desktop with the Linux container engine running. Keep your Groq settings in `backend/.env`; the existing file is reused and never copied into either image. For a fresh checkout, copy `backend/.env.example` to `backend/.env` and set `GROQ_API_KEY`.
-
-Stop a separately running local backend before starting Compose, because both use the same SQLite database. From PowerShell:
+One-time setup, from the project root:
 
 ```powershell
 Set-Location 'D:\SS Action Inbox'
-docker compose up -d --build
+docker compose -f compose.postgres.yaml up -d --wait
+python -m venv backend/.venv
+backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+notepad backend/.env
 ```
 
-Open <http://127.0.0.1:8080>. The frontend is built and served by Nginx, which proxies `/api` to FastAPI. The backend image includes Tesseract and English OCR data. Compose overrides the Windows Tesseract path with `/usr/bin/tesseract` inside the Linux container.
-
-SQLite and uploaded images remain in `backend/data` through a bind mount and survive container replacement. Images and secrets are excluded from build contexts. Only frontend port 8080 is published, bound to this computer's loopback address. The backend runs as one process for `BackgroundTasks` and SQLite. Allow Docker Desktop outbound network access for image builds and Groq extraction.
-
-```powershell
-docker compose ps
-docker compose logs -f backend
-# Stop the app; files in backend/data are retained.
-docker compose down
-```
-
-After changing `backend/.env`, run `docker compose up -d --force-recreate backend frontend` to reload settings. These images are built locally; no registry publication is configured.
-
-Docker verification on November 23, 2026: both images built successfully, and a real PNG upload through Nginx completed using containerized Tesseract and Groq. Task editing/completion/deletion and source-image retrieval passed; the disposable verification capture was removed.
-
-## Windows PowerShell setup
-
-This checkout already has Tesseract 5.5.3 with English data installed at `backend/tools/tesseract/tesseract.exe`. Its absolute path is configured in the private `backend/.env`. The binary folder is ignored by Git. If you move the project, update `TESSERACT_CMD` to the new absolute path.
-
-For this configured checkout, start the backend directly:
-
-```powershell
-Set-Location 'D:\SS Action Inbox\backend'
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Then follow Terminal 2 below to start React. The remaining installation steps are for a fresh setup.
-
-Prerequisites: Python 3.11+, Node.js 20.19+ (or Node 22+), and Tesseract OCR with English language data. Install a Windows Tesseract build using the options linked from [Tesseract's installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html). A typical executable path is `C:\Program Files\Tesseract-OCR\tesseract.exe`.
-
-### Terminal 1 — backend
-
-```powershell
-Set-Location 'D:\SS Action Inbox\backend'
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-notepad .env
-```
-
-Set these values in **backend/.env** (do not put the key in the frontend):
+Set these backend-only values:
 
 ```dotenv
+DATABASE_URL=postgresql+psycopg://inbox:inbox-local-dev@127.0.0.1:5433/inbox
 GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=openai/gpt-oss-120b
 TESSERACT_CMD=C:/Program Files/Tesseract-OCR/tesseract.exe
 ```
 
-`TESSERACT_CMD` is optional if Tesseract is on PATH. `GROQ_MODEL` defaults to `openai/gpt-oss-120b`. Get a key from the [Groq console](https://console.groq.com/keys). Keep `.env` private; it is ignored by Git. Restart the backend after changing settings.
+The bundled PostgreSQL credentials are for loopback-only local development. Use provider credentials and SSL settings for hosting. `postgres://` and `postgresql://` URLs are accepted and normalized to psycopg. Tables are created on startup; the PostgreSQL server must already exist. The application has no SQLite fallback.
 
-```powershell
-& 'C:\Program Files\Tesseract-OCR\tesseract.exe' --version
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+This checkout's Tesseract executable may instead be `backend/tools/tesseract/tesseract.exe`; keep its existing absolute path in the private `.env`. For a new installation, follow [Tesseract's installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html). Restart the backend after changing `.env`.
 
-No virtual environment activation or PowerShell execution policy changes are required. API documentation: <http://127.0.0.1:8000/docs>.
-
-### Terminal 2 — frontend
-
-```powershell
-Set-Location 'D:\SS Action Inbox\frontend'
-npm.cmd install
-npm.cmd run dev
-```
-
-Open <http://127.0.0.1:5173>. Vite proxies `/api` to FastAPI, so these two processes are all that is needed. Keep both terminals open. Press Ctrl+C to stop each process.
-
-## Try the full flow
-
-1. Capture a PNG or JPEG containing clear actions, for example “Email the project update to Priya” and “Book the Friday review meeting.”
-2. Choose or drop the image into the inbox. A successful upload returns HTTP 202 with its screenshot ID and `pending` status.
-3. FastAPI `BackgroundTasks` runs local OCR, asks Groq for task JSON, validates the complete response with Pydantic, and commits tasks and `completed` status together. Errors set `failed` and a readable error message; blank OCR completes with no tasks.
-4. React polls pending screenshots, refreshes the inbox when processing finishes, and shows any processing error beside the capture. Use **Retry processing** to process a failed capture again without uploading another copy.
-5. Edit a task, check it off, change filters, and delete it. Refresh the browser to verify persistence. “View screenshot” fetches the source image on demand; there are no automatic image thumbnails or image preloads.
-
-Validation: PNG/JPEG content is decoded and verified, with a 10 MB upload limit and a 25-megapixel image limit. Stored filenames use UUIDs. SQLAlchemy handles database operations. Invalid task JSON cannot create partial tasks. The app creates its database and storage directory automatically.
-
-Task extraction favors clear, unfinished actions. One payment request becomes one task with its amount and deadline in the details. Completed payments and receipts do not create tasks unless they contain a separate explicit request. UI buttons and generic payment steps are ignored; independent requests remain separate tasks.
-
-## Automated verification
-
-Live verification on November 23, 2026 passed using real Tesseract OCR and Groq (`openai/gpt-oss-120b`): PNG upload returned `202 pending`, processing reached `completed`, two tasks were stored in an isolated SQLite database, and task editing/completion/deletion plus source-image retrieval succeeded. Temporary verification data was removed.
+Terminal 1:
 
 ```powershell
 Set-Location 'D:\SS Action Inbox\backend'
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest -q
-Set-Location '..\frontend'
-npm.cmd run build
+.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The tests use isolated SQLite databases and temporary image storage. They verify upload-to-task processing, PNG/JPEG validation, failure handling, persistence, task edits/completion/deletion, source retrieval, and the text-only Groq request contract. OCR and Groq are substituted in these deterministic tests; live provider verification needs a working Tesseract installation and your Groq key.
-
-Optional live extraction checks make five real Groq requests to verify payment grouping, completed receipts, pending transfers, and independent actions:
+Terminal 2:
 
 ```powershell
-# Run from backend with the virtual environment dependencies installed.
-$env:RUN_LIVE_GROQ_TESTS = '1'
-.\.venv\Scripts\python.exe -m pytest -q tests/test_live_extraction.py
-Remove-Item Env:RUN_LIVE_GROQ_TESTS
+Set-Location 'D:\SS Action Inbox\frontend'
+npm ci
+npm run dev
 ```
 
-## API
+Open <http://localhost:5173>. Vite proxies `/api` to FastAPI. **Try sample screenshot** uses the real upload, OCR, and extraction pipeline.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| POST | `/api/screenshots` | Multipart `file`; returns ID, metadata, pending status |
-| GET | `/api/screenshots` | Capture metadata, including processing status/errors |
-| GET | `/api/screenshots/{id}` | Poll one capture |
-| POST | `/api/screenshots/{id}/retry` | Retry a failed capture using its saved image |
-| GET | `/api/screenshots/{id}/image` | Source image on demand |
-| GET | `/api/tasks` | All tasks |
-| PATCH | `/api/tasks/{id}` | Update title, description, completed |
-| DELETE | `/api/tasks/{id}` | Delete a task |
+The database volume survives restart and `docker compose -f compose.postgres.yaml down`. Do not use `down -v` to stop it if you want to retain data. Keep Docker running while using local PostgreSQL.
 
-## Local MVP boundaries
+## Existing SQLite data
 
-Run one backend process. `BackgroundTasks` is in-process work, not a durable queue: backend restarts mark leftover pending captures failed, and those captures can be retried. Authentication and ownership checks protect user data. Automated retention is not implemented; use HTTPS for public access and persistent storage for durable accounts. Deleting a task preserves its source screenshot. Groq extraction depends on OCR quality and may return zero tasks. The frontend build is available for verification; the documented two-terminal setup uses Vite's development proxy. When the backend is launched by an agent in a restricted sandbox, allow outbound network access for Groq; otherwise start the documented backend command from your own PowerShell terminal.
+The original `backend/data/inbox.db` is not deleted or automatically imported. Stop the old backend, start an empty PostgreSQL database, set `DATABASE_URL`, and run before creating new accounts:
+
+```powershell
+backend/.venv/Scripts/python.exe scripts/migrate_sqlite_to_postgres.py
+```
+
+The importer copies accounts, password hashes, sessions, screenshot records, and tasks in a transaction, preserving IDs and resetting PostgreSQL sequences. SQLite is opened read-only; a destination containing app data is refused. Use `--source 'path/to/inbox.db'` for another file. Images stay in place: preserve/copy the original uploads directory when moving hosts. Old records without an owner remain hidden from all accounts.
+
+## Docker alternatives
+
+Separate frontend/backend containers plus PostgreSQL:
+
+```powershell
+docker compose up -d --build
+```
+
+Open <http://127.0.0.1:8080>. PostgreSQL uses a persistent named volume; screenshots use `backend/data`. The database is internal to the Compose network. Tesseract is installed in the backend image.
+
+Combined React/FastAPI image plus a separate PostgreSQL container:
+
+```powershell
+docker compose -f compose.render.yaml up -d --build
+```
+
+Open <http://127.0.0.1:10000>. The app has temporary image storage and a 512 MB / 0.1 CPU limit; PostgreSQL has its own persistent volume. Each Compose setup has a separate database. Switching setups does not transfer data automatically.
+
+## Render deployment
+
+The root Dockerfile still serves React and FastAPI/Tesseract from one web-service image. PostgreSQL is separate, selected with **`DATABASE_URL`**. Set this in Render before deploying this version; the localhost URL above will not work there. No cloud database or storage provider has been provisioned by this change.
+
+See [the Render guide](deploy/render/README.md). App restarts will not erase an external PostgreSQL database, but locally saved screenshots remain ephemeral. Cloud image storage is a later step. The existing Kubernetes guides describe older SQLite images; a new backend deployment needs a reachable PostgreSQL server and `DATABASE_URL`.
+
+## Verification
+
+Fast tests use isolated SQLite fixtures. Run the same API suite against real PostgreSQL with temporary schemas:
+
+```powershell
+Set-Location 'D:\SS Action Inbox\backend'
+.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
+$env:TEST_DATABASE_URL='postgresql+psycopg://inbox:inbox-local-dev@127.0.0.1:5433/inbox'
+.venv/Scripts/python.exe -m pytest -q
+Remove-Item Env:TEST_DATABASE_URL
+```
+
+Tests only remove their own random `inbox_test_...` schemas. They cover authentication, ownership, task CRUD, uploads, failures/retries, session/restart persistence, provider URL normalization, and SQLite import/ID sequences. OCR/Groq are mocked in deterministic tests; the five opt-in live prompt tests are separate.
+
+Verified December 2, 2026: 24 tests passed against PostgreSQL 17 (five optional live prompt tests skipped). A real signed-in sample upload produced two tasks through Tesseract/Groq; editing, source-image access, completion, logout/login persistence, and deletion passed. Existing local SQLite records were imported without modifying the source. Record counts were unchanged after a database container restart.
+
+For a live combined server, run `python scripts/verify_render.py` to check a signed-in sample upload through real OCR/Groq. It creates a disposable verification account and deletes its extracted tasks. Use `--url` for another server.
+
+## Processing behavior
+
+Uploads accept verified PNG/JPEG files up to 10 MB and 25 megapixels. FastAPI returns `202 pending`; `BackgroundTasks` performs OCR, validates Groq JSON, and commits tasks or marks the capture failed. React polls status, refreshes tasks, and fetches images only when opened. Deleting a task preserves its source image.
+
+Run one backend process: background work is not a durable queue. Restarting marks interrupted captures failed for retry. Extraction depends on OCR quality and may produce no tasks. API keys and database passwords belong only in backend environment variables; private `.env` files, databases, and uploads are excluded from source packages/images.

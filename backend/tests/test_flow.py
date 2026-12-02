@@ -1,14 +1,16 @@
 import io
+import os
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app import auth, main, processing
-from app.database import get_db
+from app.database import get_db, make_engine
 from app.schemas import Extraction
 
 
@@ -20,8 +22,25 @@ def png_bytes():
 
 @pytest.fixture
 def raw_client(tmp_path, monkeypatch):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
-                           connect_args={"check_same_thread": False})
+    test_url = os.getenv("TEST_DATABASE_URL")
+    admin = None
+    schema = None
+    if test_url:
+        admin = make_engine(test_url)
+        schema = "inbox_test_" + uuid4().hex
+        with admin.begin() as connection:
+            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        engine = make_engine(test_url)
+        from sqlalchemy import event
+
+        @event.listens_for(engine, "connect")
+        def test_schema(connection, _):
+            with connection.cursor() as cursor:
+                cursor.execute(f'SET search_path TO "{schema}"')
+            connection.commit()
+    else:
+        engine = create_engine(f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
+                               connect_args={"check_same_thread": False})
     sessions = sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(main, "engine", engine)
     monkeypatch.setattr(main, "SessionLocal", sessions)
@@ -36,10 +55,18 @@ def raw_client(tmp_path, monkeypatch):
             yield session
 
     main.app.dependency_overrides[get_db] = database
-    with TestClient(main.app, headers={"X-Inbox-Request": "1"}) as test_client:
-        yield test_client
-    main.app.dependency_overrides.clear()
-    engine.dispose()
+    try:
+        with TestClient(main.app, headers={"X-Inbox-Request": "1"}) as test_client:
+            yield test_client
+    finally:
+        main.app.dependency_overrides.clear()
+        engine.dispose()
+        if admin is not None:
+            # Only the random schema created above is removed, never app data.
+            assert schema.startswith("inbox_test_") and len(schema) == 43
+            with admin.begin() as connection:
+                connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+            admin.dispose()
 
 
 @pytest.fixture

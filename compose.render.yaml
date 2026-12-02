@@ -1,11 +1,25 @@
 name: screenshot-inbox-render
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: inbox
+      POSTGRES_USER: inbox
+      POSTGRES_PASSWORD: inbox-local-dev
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inbox -d inbox"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   app:
     image: screenshot-action-inbox-render:local
     build: .
     env_file:
       - ./backend/.env
     environment:
+      DATABASE_URL: postgresql+psycopg://inbox:inbox-local-dev@db:5432/inbox
       TESSERACT_CMD: /usr/bin/tesseract
       APP_DATA_DIR: /tmp/screenshot-action-inbox
       FRONTEND_DIR: /app/frontend-dist
@@ -13,6 +27,9 @@ services:
       OMP_THREAD_LIMIT: "1"
     ports:
       - "127.0.0.1:10000:10000"
+    depends_on:
+      db:
+        condition: service_healthy
     mem_limit: 512m
     cpus: 0.1
     healthcheck:
@@ -21,3 +38,5 @@ services:
       timeout: 10s
       start_period: 45s
       retries: 3
+volumes:
+  postgres_data:
