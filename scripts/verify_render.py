@@ -30,9 +30,10 @@ def request(path, method="GET", data=None, content_type=None):
 
 assert b'<div id="root">' in request("/")
 assert request("/api/health") == {"status": "ok"}
-request("/api/auth/register", "POST", json.dumps({
+credentials = {
     "username": "verify-" + uuid4().hex[:16], "password": secrets.token_urlsafe(24)
-}).encode(), "application/json")
+}
+request("/api/auth/register", "POST", json.dumps(credentials).encode(), "application/json")
 try:
     request("/api/unknown")
     raise AssertionError("Unknown API route returned success")
@@ -64,8 +65,18 @@ updated = request(f"/api/tasks/{task_id}", "PATCH",
                   json.dumps({"title": "Verified sample task", "completed": True}).encode(),
                   "application/json")
 assert updated["completed"] and updated["title"] == "Verified sample task"
+request("/api/auth/logout", "POST", b"")
+try:
+    request("/api/tasks")
+    raise AssertionError("Signed-out inbox access succeeded")
+except urllib.error.HTTPError as error:
+    assert error.code == 401
+request("/api/auth/login", "POST", json.dumps(credentials).encode(), "application/json")
+restored = [task for task in request("/api/tasks") if task["screenshot_id"] == capture_id]
+assert {task["id"] for task in restored} == {task["id"] for task in tasks}
+assert any(task["title"] == "Verified sample task" and task["completed"] for task in restored)
 for task in tasks:
     request(f'/api/tasks/{task["id"]}', "DELETE")
 assert not any(task["screenshot_id"] == capture_id for task in request("/api/tasks"))
-print("PASS: React, health, sample upload, OCR, extraction, source image, edit, complete, delete.")
+print("PASS: React, health, sample upload, OCR, extraction, source image, edit, complete, logout/login persistence, delete.")
 request("/api/auth/logout", "POST", b"")

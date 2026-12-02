@@ -1,5 +1,7 @@
 # Public Kubernetes demo
 
+The current source requires a PostgreSQL server and a server-side `DATABASE_URL`. These manifests still reference the older versioned images. Configure the database secret before upgrading; the screenshot PVC alone cannot supply PostgreSQL. Images still need their own persistent storage.
+
 This is a separate shared demo in namespace `screenshot-demo`. The personal app in `screenshot-inbox` keeps its original database and uploaded screenshots. The demo has its own PVC and starts with an empty database.
 
 Public link verified on November 25, 2026: <https://popularity-duration-viewed-soviet.trycloudflare.com>. This address is temporary; check the current tunnel logs if it stops working. A real synthetic PNG upload through this URL completed OCR and Groq extraction and produced exactly one payment task. Completion, source retrieval, and deletion passed; the test data was removed.

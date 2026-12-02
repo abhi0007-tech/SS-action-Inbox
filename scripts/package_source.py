@@ -7,7 +7,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 files = [
     "Dockerfile", ".dockerignore", ".gitignore", "render.yaml", "README.md",
-    "compose.yaml", "compose.render.yaml", "backend/requirements.txt",
+    "compose.yaml", "compose.render.yaml", "compose.postgres.yaml", "backend/requirements.txt",
     "backend/requirements-dev.txt", "backend/.env.example", "backend/Dockerfile",
     "backend/.dockerignore", "backend/start.py", "backend/pytest.ini",
     "frontend/package.json", "frontend/package-lock.json", "frontend/index.html",
