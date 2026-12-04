@@ -1,0 +1,27 @@
+# Temporary Pod used only to restore a data snapshot before the backend starts.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: data-loader
+  namespace: screenshot-inbox
+spec:
+  restartPolicy: Never
+  containers:
+    - name: loader
+      image: docker.io/abhiizuku/screenshot-action-inbox-backend:backend-v0.1.0
+      imagePullPolicy: IfNotPresent
+      command: ["python", "-c", "import time; time.sleep(3600)"]
+      volumeMounts:
+        - name: data
+          mountPath: /app/data
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          cpu: 500m
+          memory: 128Mi
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: inbox-data

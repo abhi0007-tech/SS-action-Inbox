@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: screenshot-demo
+resources:
+  - ../kubernetes/app.yaml
+  - ../kubernetes/storage.yaml
+configMapGenerator:
+  - name: demo-nginx
+    files:
+      - default.conf=nginx.conf
+patches:
+  - target:
+      kind: Deployment
+      name: frontend
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value:
+          - name: demo-nginx
+            mountPath: /etc/nginx/conf.d/default.conf
+            subPath: default.conf
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - name: demo-nginx
+            configMap:
+              name: demo-nginx

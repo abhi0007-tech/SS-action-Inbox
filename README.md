@@ -4,6 +4,8 @@ A React + FastAPI app that turns PNG/JPEG screenshots into editable tasks. SQLit
 
 ## Render portfolio deployment
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/abhi0007-tech/SS-action-Inbox)
+
 The root `Dockerfile` builds React and packages it with FastAPI, Tesseract, and a bundled synthetic screenshot. FastAPI serves the interface and API from one URL. **Try sample screenshot** runs the real upload → OCR → extraction → task flow without requiring a personal image.
 
 Use [the Render deployment guide](deploy/render/README.md) and root `render.yaml` to deploy one **Free** Docker web service from GitHub. Once hosted there, the laptop can be off. Render's free service sleeps after 15 idle minutes and loses local SQLite/uploads on spin-down or restart; the bundled sample remains available. No permanent storage or always-on uptime is promised for this free demo. A live URL will be added after deployment succeeds.

@@ -1,0 +1,12 @@
+backend/.env
+backend/.venv/
+backend/tools/
+backend/data/
+**/__pycache__/
+.pytest_cache/
+backend/.pytest-tmp/
+backend/.k8s-state/
+frontend/node_modules/
+frontend/dist/
+.publish/
+

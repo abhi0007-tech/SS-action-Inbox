@@ -1,0 +1,23 @@
+name: screenshot-inbox-render
+services:
+  app:
+    image: screenshot-action-inbox-render:local
+    build: .
+    env_file:
+      - ./backend/.env
+    environment:
+      TESSERACT_CMD: /usr/bin/tesseract
+      APP_DATA_DIR: /tmp/screenshot-action-inbox
+      FRONTEND_DIR: /app/frontend-dist
+      PORT: "10000"
+      OMP_THREAD_LIMIT: "1"
+    ports:
+      - "127.0.0.1:10000:10000"
+    mem_limit: 512m
+    cpus: 0.1
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10000/api/health', timeout=5).close()"]
+      interval: 30s
+      timeout: 10s
+      start_period: 45s
+      retries: 3
