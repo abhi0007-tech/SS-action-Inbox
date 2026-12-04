@@ -1,6 +1,8 @@
 """Check the combined server using its bundled sample and real OCR/extraction."""
 import argparse
+import http.cookiejar
 import json
+import secrets
 import time
 import urllib.error
 import urllib.request
@@ -11,12 +13,15 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--url", default="http://localhost:10000")
 args = parser.parse_args()
 base = args.url.rstrip("/")
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 
 def request(path, method="GET", data=None, content_type=None):
-    headers = {"Content-Type": content_type} if content_type else {}
+    headers = {"X-Inbox-Request": "1"}
+    if content_type:
+        headers["Content-Type"] = content_type
     req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=60) as response:
+    with opener.open(req, timeout=60) as response:
         body = response.read()
         if response.headers.get_content_type() == "application/json":
             return json.loads(body)
@@ -25,6 +30,9 @@ def request(path, method="GET", data=None, content_type=None):
 
 assert b'<div id="root">' in request("/")
 assert request("/api/health") == {"status": "ok"}
+request("/api/auth/register", "POST", json.dumps({
+    "username": "verify-" + uuid4().hex[:16], "password": secrets.token_urlsafe(24)
+}).encode(), "application/json")
 try:
     request("/api/unknown")
     raise AssertionError("Unknown API route returned success")
@@ -60,3 +68,4 @@ for task in tasks:
     request(f'/api/tasks/{task["id"]}', "DELETE")
 assert not any(task["screenshot_id"] == capture_id for task in request("/api/tasks"))
 print("PASS: React, health, sample upload, OCR, extraction, source image, edit, complete, delete.")
+request("/api/auth/logout", "POST", b"")

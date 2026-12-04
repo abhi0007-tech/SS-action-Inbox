@@ -5,3 +5,4 @@
 .activity{margin-top:30px}
 
 .sample-button{width:100%;margin-top:10px;padding:10px;background:transparent}
+.account-actions{display:flex;align-items:center;gap:14px;font-size:.9rem}.account-actions span{max-width:150px;overflow:hidden;text-overflow:ellipsis}.auth-page{max-width:500px;padding-top:70px}.auth-card{background:white;border:1px solid #dce6df;border-radius:14px;padding:32px}.auth-card .brand{margin-bottom:30px}.auth-card h1{font-size:1.7rem;letter-spacing:-.7px}.auth-card>p{color:#697d75}.auth-card form>button{width:100%;margin-top:8px}.auth-switch{margin-top:22px}.auth-card input{font-size:1rem}
