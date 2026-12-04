@@ -20,6 +20,7 @@ router = APIRouter(prefix="/api/auth")
 COOKIE = "inbox_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
 hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
+# Verify missing users against a real hash to reduce account-existence timing differences.
 DUMMY_HASH = hasher.hash(secrets.token_urlsafe(32))
 attempts = defaultdict(deque)
 attempt_lock = Lock()
@@ -67,6 +68,7 @@ def throttle(request: Request):
 
 
 def token_digest(token):
+    # A leaked session table must not expose usable bearer tokens.
     return hashlib.sha256(token.encode()).hexdigest()
 
 

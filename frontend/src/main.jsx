@@ -4,6 +4,7 @@ import './styles.css';
 
 async function api(path, options) {
   const response = await fetch(`/api${path}`, {
+    // Session cookies and the write-protection header apply to every API call.
     ...options, credentials: 'same-origin',
     headers: { ...options?.headers, 'X-Inbox-Request': '1' },
   });

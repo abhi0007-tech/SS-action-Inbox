@@ -118,6 +118,7 @@ async def upload_screenshot(background_tasks: BackgroundTasks,
 
 def find_screenshot(screenshot_id: str, db: Session, user: User):
     screenshot = db.get(Screenshot, screenshot_id)
+    # Use the same 404 for absent and unowned IDs to avoid disclosing other inboxes.
     if screenshot is None or screenshot.owner_id != user.id:
         raise HTTPException(404, "Screenshot not found.")
     return screenshot
@@ -139,6 +140,7 @@ def retry_screenshot(screenshot_id: str, background_tasks: BackgroundTasks,
     screenshot = find_screenshot(screenshot_id, db, user)
     if not (UPLOAD_DIR / screenshot.storage_name).is_file():
         raise HTTPException(404, "Source image is missing. Upload the screenshot again.")
+    # Claim the failed capture atomically so simultaneous retries schedule one job.
     result = db.execute(update(Screenshot).where(
         Screenshot.id == screenshot_id, Screenshot.status == "failed"
     ).values(status="pending", error=None))

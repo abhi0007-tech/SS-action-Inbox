@@ -96,6 +96,7 @@ def extract_tasks(text: str) -> Extraction:
                 {"role": "user", "content": text[:30000]},
             ],
         )
+    # Validate the entire response before a caller can persist any extracted task.
     return Extraction.model_validate_json(response.choices[0].message.content or "")
 
 
@@ -117,6 +118,7 @@ def process_screenshot(screenshot_id: str):
                 session.add(Task(screenshot_id=screenshot_id, **task.model_dump()))
             screenshot.status = "completed"
             screenshot.error = None
+            # Tasks and completion commit together; malformed output leaves no partial inbox.
             session.commit()
         except Exception as exc:
             session.rollback()
