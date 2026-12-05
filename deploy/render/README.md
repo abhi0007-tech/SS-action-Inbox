@@ -33,11 +33,10 @@ Official references: [Docker deployment](https://render.com/docs/docker), [free 
 The local `.env` can keep its Windows Tesseract path: this Compose file overrides it for the Linux container. It uses a separate temporary database, without copying personal screenshots into the image.
 
 ```powershell
-Set-Location 'D:\SS Action Inbox'
 docker compose -f compose.render.yaml up -d --build
 ```
 
-Open <http://127.0.0.1:10000>. This local test caps the container at 512 MB RAM and 0.1 CPU, matching the currently documented free instance resources. It does not publish a public URL by itself.
+Run the commands from the repository root. This local test caps the container at 512 MB RAM and 0.1 CPU, matching the currently documented free instance resources. It does not publish a public URL by itself.
 
 ```powershell
 docker compose -f compose.render.yaml logs -f app
