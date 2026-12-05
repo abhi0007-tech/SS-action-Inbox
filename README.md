@@ -22,19 +22,7 @@ For example, **“Please pay the INR 850 electricity bill by Friday”** becomes
 - Edit task titles and details, mark tasks complete, and filter the inbox.
 - Open the source screenshot on demand.
 
-## Run with Docker
-
-Install Docker Desktop and start its Linux container engine. From a clone of this repository:
-
-```powershell
-Copy-Item backend/.env.example backend/.env
-# Set GROQ_API_KEY in backend/.env before starting.
-docker compose up -d --build
-```
-
-Open [localhost:8080](http://127.0.0.1:8080), create an account, and choose **Try sample screenshot**. Docker includes Tesseract and its English language data. Stop a separately running local backend first: this setup shares the SQLite files in `backend/data`.
-
-The sample runs the real OCR and Groq pipeline and needs a valid Groq key. See [development setup](docs/DEVELOPMENT.md) for the two-terminal Python/React workflow and troubleshooting.
+[View the sample screenshot](backend/samples/sample-tasks.png) · [Development setup](docs/DEVELOPMENT.md)
 
 ## How it works
 
@@ -82,4 +70,4 @@ This is a single-process MVP. Background jobs run inside the API process; interr
 
 SQLite and uploads need persistent storage for durable accounts and tasks. Temporary hosting storage can lose both. Deleting a task keeps its source image. Password reset, email verification, automatic image retention, a durable worker queue, and managed database/object storage are future work.
 
-See the [roadmap](docs/ROADMAP.md) for the next engineering steps. Hosting instructions describe deployment options; this repository does not currently advertise a verified public demo URL.
+See the [roadmap](docs/ROADMAP.md) for the next engineering steps.
