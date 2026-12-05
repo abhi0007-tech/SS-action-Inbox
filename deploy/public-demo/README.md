@@ -2,7 +2,7 @@
 
 This is a separate shared demo in namespace `screenshot-demo`. The personal app in `screenshot-inbox` keeps its original database and uploaded screenshots. The demo has its own PVC and starts with an empty database.
 
-Public link verified on November 25, 2026: <https://popularity-duration-viewed-soviet.trycloudflare.com>. This address is temporary; check the current tunnel logs if it stops working. A real synthetic PNG upload through this URL completed OCR and Groq extraction and produced exactly one payment task. Completion, source retrieval, and deletion passed; the test data was removed.
+The tunnel assigns a temporary public URL. Read it from the deployment logs using the command below.
 
 Traffic follows this path:
 
