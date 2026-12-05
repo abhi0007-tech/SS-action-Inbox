@@ -10,12 +10,11 @@ The app uses the `docker-desktop` context and `screenshot-inbox` namespace. Both
 Make sure Docker Desktop and its Kubernetes cluster are running. From PowerShell:
 
 ```powershell
-Set-Location 'D:\SS Action Inbox'
 kubectl --context docker-desktop -n screenshot-inbox get pods
-kubectl --context docker-desktop -n screenshot-inbox port-forward service/frontend 8080:80 --address 127.0.0.1
+kubectl --context docker-desktop -n screenshot-inbox port-forward service/frontend 8080:80
 ```
 
-Keep the forwarding terminal open, then visit <http://127.0.0.1:8080>. If an agent already started the port-forward, use that URL directly. Ctrl+C stops forwarding without stopping the app in the cluster. Run the forwarding command again after Docker Desktop or the frontend Pod restarts.
+Keep the terminal open. Use the forwarded address printed by kubectl in your browser. Ctrl+C stops forwarding without stopping the app in the cluster. Run the forwarding command again after Docker Desktop or the frontend Pod restarts.
 
 ## What is deployed
 
